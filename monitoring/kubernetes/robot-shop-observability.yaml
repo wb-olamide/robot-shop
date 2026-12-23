@@ -1,0 +1,54 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: robot-shop-app-metrics
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - robot-shop
+  selector:
+    matchExpressions:
+      - key: service
+        operator: In
+        values:
+          - cart
+          - payment
+  podMetricsEndpoints:
+    - portNumber: 8080
+      path: /metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: robot-shop-availability
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: robot-shop.availability
+      rules:
+        - alert: RobotShopDeploymentUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="robot-shop"} < 1
+          for: 1m
+          labels:
+            severity: warning
+            service: robot-shop
+          annotations:
+            summary: "Robot Shop deployment {{ $labels.deployment }} has no available replicas"
+            description: "Restore at least one available replica. The ratings deployment is the approved non-critical drill target."
+            runbook_url: "https://github.com/instana/robot-shop/blob/master/K8s/README.md"
+        - alert: RobotShopWebAvailabilitySLOBreach
+          expr: avg_over_time((kube_deployment_status_replicas_available{namespace="robot-shop",deployment="web"} / clamp_min(kube_deployment_spec_replicas{namespace="robot-shop",deployment="web"}, 1))[1h:]) < 0.99
+          for: 2m
+          labels:
+            severity: warning
+            service: robot-shop
+          annotations:
+            summary: "Robot Shop web availability is below its 99% rolling-hour SLO"
+            description: "The 1% error budget is 36 seconds per rolling hour. Check web deployment readiness and recent logs."
+            runbook_url: "https://github.com/instana/robot-shop/blob/master/K8s/README.md"

@@ -3,3 +3,7 @@
 *-private.*
 vendor/
 Gopkg.lock
+node_modules/
+.env
+.env.*
+CAPSTONE_AUDIT_RECONCILIATION.md

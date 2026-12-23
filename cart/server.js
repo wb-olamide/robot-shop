@@ -1,3 +1,4 @@
+require('./tracing');
 const instana = require('@instana/collector');
 // init tracing
 // MUST be done before loading anything else!
@@ -41,6 +42,34 @@ const expLogger = expPino({
 const app = express();
 
 app.use(expLogger);
+
+const httpMetricLabels = ['method', 'route', 'status_code'];
+const httpRequestsTotal = new promClient.Counter({
+    name: 'http_requests_total',
+    help: 'Total HTTP requests handled by the cart service',
+    labelNames: httpMetricLabels,
+    registers: [register]
+});
+const httpRequestDuration = new promClient.Histogram({
+    name: 'http_request_duration_seconds',
+    help: 'HTTP request duration in seconds for the cart service',
+    labelNames: httpMetricLabels,
+    buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+    registers: [register]
+});
+app.use((req, res, next) => {
+    const stopTimer = httpRequestDuration.startTimer();
+    res.once('finish', () => {
+        const labels = {
+            method: req.method,
+            route: (req.route && req.route.path) || 'unmatched',
+            status_code: String(res.statusCode)
+        };
+        httpRequestsTotal.inc(labels);
+        stopTimer(labels);
+    });
+    next();
+});
 
 app.use((req, res, next) => {
     res.set('Timing-Allow-Origin', '*');
@@ -404,4 +433,3 @@ const port = process.env.CART_SERVER_PORT || '8080';
 app.listen(port, () => {
     logger.info('Started on port', port);
 });
-
